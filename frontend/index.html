@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema Geoespacial - PostGIS Demo</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --secondary: #8b5cf6;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --info: #3b82f6;
+      --dark: #1e293b;
+      --light: #f8fafc;
+      --gray: #64748b;
+      --border: #e2e8f0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .main-container {
+      max-width: 1600px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 30px 40px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    header::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: url('data:image/svg+xml,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M 100 0 L 0 0 0 100" fill="none" stroke="white" stroke-width="0.5" opacity="0.1"/></pattern></defs><rect width="100%" height="100%" fill="url(%23grid)"/></svg>');
+      opacity: 0.3;
+    }
+
+    .header-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .subtitle {
+      opacity: 0.95;
+      font-size: 1rem;
+      font-weight: 400;
+    }
+
+    /* Stats Bar */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      padding: 30px 40px;
+      background: var(--light);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stat-card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    }
+
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 5px;
+    }
+
+    .stat-label {
+      font-size: 0.875rem;
+      color: var(--gray);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Main Layout */
+    .content-wrapper {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      height: calc(100vh - 300px);
+      min-height: 600px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--light);
+      padding: 30px;
+      overflow-y: auto;
+      border-right: 1px solid var(--border);
+    }
+
+    .sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .sidebar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+      background: var(--gray);
+      border-radius: 3px;
+    }
+
+    .section {
+      margin-bottom: 30px;
+      background: white;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .section-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: var(--dark);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--primary);
+    }
+
+    /* Form Elements */
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--dark);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      transition: all 0.2s;
+      background: white;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 70px;
+    }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      padding: 12px 20px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.3);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(135deg, var(--success) 0%, #059669 100%);
+      margin-top: 8px;
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, var(--danger) 0%, #dc2626 100%);
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Info Box */
+    .info-box {
+      background: linear-gradient(135deg, #ede9fe 0%, #ddd6fe 100%);
+      border-left: 4px solid var(--secondary);
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--dark);
+      margin-top: 16px;
+    }
+
+    .info-box strong {
+      color: var(--secondary);
+    }
+
+    /* Map Container */
+    .map-container {
+      position: relative;
+      background: #e5e7eb;
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+    }
+
+    /* Map Controls */
+    .map-controls {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .map-btn {
+      background: white;
+      border: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      transition: all 0.2s;
+    }
+
+    .map-btn:hover {
+      background: var(--primary);
+      color: white;
+      transform: scale(1.05);
+    }
+
+    /* Leaflet Customization */
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    }
+
+    .leaflet-popup-content {
+      margin: 16px;
+      font-family: inherit;
+    }
+
+    .leaflet-popup-content h3 {
+      margin: 0 0 12px 0;
+      color: var(--primary);
+      font-size: 1.1rem;
+    }
+
+    .popup-info {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .popup-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 0.875rem;
+    }
+
+    .popup-label {
+      font-weight: 600;
+      color: var(--gray);
+      min-width: 80px;
+    }
+
+    .popup-value {
+      color: var(--dark);
+    }
+
+    .rating {
+      color: #f59e0b;
+      font-size: 1rem;
+    }
+
+    /* Loading Spinner */
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 20px;
+      color: var(--primary);
+    }
+
+    .loading.active {
+      display: block;
+    }
+
+    .spinner {
+      border: 3px solid var(--border);
+      border-top: 3px solid var(--primary);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 10px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Toast Notifications */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      background: white;
+      padding: 16px 24px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      z-index: 10000;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      min-width: 300px;
+      animation: slideIn 0.3s;
+    }
+
+    .toast.show {
+      display: flex;
+    }
+
+    .toast.success {
+      border-left: 4px solid var(--success);
+    }
+
+    .toast.error {
+      border-left: 4px solid var(--danger);
+    }
+
+    .toast.info {
+      border-left: 4px solid var(--info);
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--border);
+    }
+
+    .tab {
+      padding: 10px 20px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--gray);
+      transition: all 0.2s;
+      margin-bottom: -2px;
+    }
+
+    .tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .content-wrapper {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+
+      .map-container {
+        height: 500px;
+        order: -1;
+      }
+
+      .stats-bar {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 0;
+      }
+
+      .main-container {
+        border-radius: 0;
+      }
+
+      header {
+        padding: 20px;
+      }
+
+      h1 {
+        font-size: 1.5rem;
+      }
+
+      .stats-bar {
+        padding: 20px;
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        padding: 20px;
+      }
+
+      .map-controls {
+        top: 10px;
+        right: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Toast Notification -->
+  <div id="toast" class="toast">
+    <span id="toastIcon">✓</span>
+    <span id="toastMessage"></span>
+  </div>
+
+  <div class="main-container">
+    <!-- Header -->
+    <header>
+      <div class="header-content">
+        <h1>
+          <span>🗺️</span>
+          Sistema de Gestión Geoespacial
+        </h1>
+        <p class="subtitle">Demo PostGIS + GeoJSON - Arquitectura de Software</p>
+      </div>
+    </header>
+
+    <!-- Stats Bar -->
+    <div class="stats-bar">
+      <div class="stat-card">
+        <div class="stat-value" id="totalLugares">0</div>
+        <div class="stat-label">Total Lugares</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="lugaresEncontrados">0</div>
+        <div class="stat-label">Encontrados</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="totalZonas">0</div>
+        <div class="stat-label">Zonas</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="ratingPromedio">0.0</div>
+        <div class="stat-label">Rating Promedio</div>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="content-wrapper">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <!-- Tabs -->
+        <div class="tabs">
+          <button class="tab active" onclick="switchTab('buscar')">🔍 Buscar</button>
+          <button class="tab" onclick="switchTab('agregar')">➕ Agregar</button>
+          <button class="tab" onclick="switchTab('zonas')">📍 Zonas</button>
+        </div>
+
+        <!-- Tab: Buscar -->
+        <div id="tab-buscar" class="tab-content active">
+          <div class="section">
+            <h2 class="section-title">
+              <span>🔍</span>
+              Buscar Lugares Cercanos
+            </h2>
+            
+            <div class="form-group">
+              <label>Latitud</label>
+              <input type="number" id="searchLat" step="any" value="-12.0464" placeholder="-12.0464">
+            </div>
+            
+            <div class="form-group">
+              <label>Longitud</label>
+              <input type="number" id="searchLng" step="any" value="-77.0428" placeholder="-77.0428">
+            </div>
+            
+            <div class="form-group">
+              <label>Radio (metros)</label>
+              <input type="number" id="searchRadius" value="2000" min="100" max="50000" step="100">
+            </div>
+            
+            <div class="form-group">
+              <label>Categoría</label>
+              <select id="searchCategoria">
+                <option value="">Todas las categorías</option>
+              </select>
+            </div>
+            
+            <button class="btn" onclick="buscarCercanos()">
+              <span>🔍</span>
+              Buscar Lugares
+            </button>
+            
+            <button class="btn btn-secondary" onclick="buscarEnMiUbicacion()">
+              <span>📍</span>
+              Usar Mi Ubicación
+            </button>
+            
+            <div class="info-box">
+              <strong>💡 Tip:</strong> Haz clic en el mapa para establecer el punto de búsqueda o usa el botón de ubicación actual.
+            </div>
+          </div>
+
+          <div class="section">
+            <h2 class="section-title">
+              <span>🎯</span>
+              Acciones Rápidas
+            </h2>
+            
+            <button class="btn" onclick="cargarTodosLugares()">
+              <span>🗺️</span>
+              Ver Todos los Lugares
+            </button>
+            
+            <button class="btn btn-secondary" onclick="cargarZonas()">
+              <span>📍</span>
+              Ver Zonas de Cobertura
+            </button>
+            
+            <button class="btn btn-danger" onclick="limpiarMapa()">
+              <span>🧹</span>
+              Limpiar Mapa
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab: Agregar -->
+        <div id="tab-agregar" class="tab-content">
+          <div class="section">
+            <h2 class="section-title">
+              <span>➕</span>
+              Agregar Nuevo Lugar
+            </h2>
+            
+            <div class="form-group">
+              <label>Nombre *</label>
+              <input type="text" id="nuevoNombre" placeholder="Ej: Restaurante Central">
+            </div>
+            
+            <div class="form-group">
+              <label>Categoría *</label>
+              <select id="nuevoCategoria">
+                <option value="">Seleccionar categoría</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label>Descripción</label>
+              <textarea id="nuevoDescripcion" placeholder="Descripción breve del lugar"></textarea>
+            </div>
+            
+            <div class="form-group">
+              <label>Dirección</label>
+              <input type="text" id="nuevoDireccion" placeholder="Dirección completa">
+            </div>
+            
+            <div class="form-group">
+              <label>Latitud *</label>
+              <input type="number" id="nuevoLat" step="any" placeholder="-12.0464">
+            </div>
+            
+            <div class="form-group">
+              <label>Longitud *</label>
+              <input type="number" id="nuevoLng" step="any" placeholder="-77.0428">
+            </div>
+            
+            <div class="form-group">
+              <label>Rating (0-5)</label>
+              <input type="number" id="nuevoRating" step="0.1" min="0" max="5" placeholder="4.5">
+            </div>
+            
+            <div class="form-group">
+              <label>Teléfono</label>
+              <input type="text" id="nuevoTelefono" placeholder="+51 1 234 5678">
+            </div>
+            
+            <div class="form-group">
+              <label>Horario</label>
+              <input type="text" id="nuevoHorario" placeholder="Lun-Vie 9:00-18:00">
+            </div>
+            
+            <button class="btn" onclick="agregarLugar()">
+              <span>✓</span>
+              Crear Lugar
+            </button>
+            
+            <div class="info-box">
+              <strong>💡 Tip:</strong> Haz clic derecho en el mapa para obtener las coordenadas de un punto.
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Zonas -->
+        <div id="tab-zonas" class="tab-content">
+          <div class="section">
+            <h2 class="section-title">
+              <span>📍</span>
+              Gestión de Zonas
+            </h2>
+            
+            <button class="btn" onclick="cargarZonas()">
+              <span>🗺️</span>
+              Cargar Zonas
+            </button>
+            
+            <button class="btn btn-secondary" onclick="buscarLugaresEnZona()">
+              <span>🔍</span>
+              Lugares en Zona
+            </button>
+            
+            <div id="zonasLista" style="margin-top: 20px;"></div>
+            
+            <div class="info-box">
+              <strong>💡 Info:</strong> Las zonas de cobertura permiten agrupar lugares por áreas geográficas específicas.
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Map Container -->
+      <main class="map-container">
+        <div id="map"></div>
+        
+        <!-- Map Controls -->
+        <div class="map-controls">
+          <button class="map-btn" onclick="map.zoomIn()" title="Acercar">+</button>
+          <button class="map-btn" onclick="map.zoomOut()" title="Alejar">−</button>
+          <button class="map-btn" onclick="resetMapView()" title="Vista inicial">🏠</button>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading" class="loading">
+          <div class="spinner"></div>
+          <p>Cargando datos...</p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <script>
+    const API_URL = 'http://localhost:3002/api';
+    let map, markers = [], zonas = [], searchMarker = null, searchCircle = null;
+    const initialView = [-12.0464, -77.0428];
+    const initialZoom = 13;
+
+    // Inicializar mapa
+    function initMap() {
+      map = L.map('map').setView(initialView, initialZoom);
+      
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19
+      }).addTo(map);
+
+      // Evento de clic en el mapa
+      map.on('click', function(e) {
+        document.getElementById('searchLat').value = e.latlng.lat.toFixed(6);
+        document.getElementById('searchLng').value = e.latlng.lng.toFixed(6);
+        
+        showToast('Punto de búsqueda actualizado', 'success');
+      });
+
+      // Evento de clic derecho para agregar lugar
+      map.on('contextmenu', function(e) {
+        document.getElementById('nuevoLat').value = e.latlng.lat.toFixed(6);
+        document.getElementById('nuevoLng').value = e.latlng.lng.toFixed(6);
+        
+        L.popup()
+          .setLatLng(e.latlng)
+          .setContent(`
+            <div style="text-align: center;">
+              <strong>📍 Coordenadas seleccionadas</strong><br>
+              <small>Lat: ${e.latlng.lat.toFixed(6)}<br>Lng: ${e.latlng.lng.toFixed(6)}</small>
+            </div>
+          `)
+          .openOn(map);
+      });
+
+      cargarCategorias();
+      cargarEstadisticas();
+      cargarTodosLugares();
+    }
+
+    // Toast notification
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const msg = document.getElementById('toastMessage');
+      
+      const icons = {
+        success: '✓',
+        error: '✗',
+        info: 'ℹ'
+      };
+      
+      icon.textContent = icons[type] || icons.info;
+      msg.textContent = message;
+      toast.className = `toast ${type} show`;
+      
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 3000);
+    }
+
+    // Loading indicator
+    function showLoading(show = true) {
+      document.getElementById('loading').classList.toggle('active', show);
+    }
+
+    // Switch tabs
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      
+      event.target.classList.add('active');
+      document.getElementById(`tab-${tabName}`).classList.add('active');
+    }
+
+    // Cargar categorías
+    async function cargarCategorias() {
+      try {
+        const response = await fetch(`${API_URL}/categorias`);
+        const categorias = await response.json();
+        
+        const selects = ['searchCategoria', 'nuevoCategoria'];
+        selects.forEach(selectId => {
+          const select = document.getElementById(selectId);
+          const currentOptions = Array.from(select.options).slice(1);
+          currentOptions.forEach(opt => opt.remove());
+          
+          categorias.forEach(cat => {
+            const option = document.createElement('option');
+            option.value = cat.nombre;
+            option.textContent = `${cat.icono} ${cat.nombre} (${cat.cantidad})`;
+            select.appendChild(option);
+          });
+        });
+      } catch (error) {
+        console.error('Error al cargar categorías:', error);
+        showToast('Error al cargar categorías', 'error');
+      }
+    }
+
+    // Cargar estadísticas
+    async function cargarEstadisticas() {
+      try {
+        const response = await fetch(`${API_URL}/estadisticas`);
+        const data = await response.json();
+        
+        document.getElementById('totalLugares').textContent = data.general.total_lugares || 0;
+        document.getElementById('totalZonas').textContent = data.general.total_zonas || 0;
+        document.getElementById('ratingPromedio').textContent = data.general.rating_promedio || '0.0';
+      } catch (error) {
+        console.error('Error al cargar estadísticas:', error);
+      }
+    }
+
+    // Limpiar marcadores
+    function limpiarMarcadores() {
+      markers.forEach(marker => map.removeLayer(marker));
+      markers = [];
+    }
+
+    // Limpiar zonas
+    function limpiarZonas() {
+      zonas.forEach(zona => map.removeLayer(zona));
+      zonas = [];
+    }
+
+    // Limpiar mapa completo
+    function limpiarMapa() {
+      limpiarMarcadores();
+      limpiarZonas();
+      if (searchMarker) map.removeLayer(searchMarker);
+      if (searchCircle) map.removeLayer(searchCircle);
+      searchMarker = null;
+      searchCircle = null;
+      document.getElementById('lugaresEncontrados').textContent = '0';
+      showToast('Mapa limpiado', 'info');
+    }
+
+    // Reset map view
+    function resetMapView() {
+      map.setView(initialView, initialZoom);
+      showToast('Vista restablecida', 'info');
+    }
+
+    // Obtener color por categoría
+    function getColorPorCategoria(color) {
+      return color || '#6366f1';
+    }
+
+    // Crear popup content
+    function createPopupContent(properties) {
+      const rating = properties.rating ? '⭐'.repeat(Math.round(properties.rating)) : 'Sin rating';
+      const distancia = properties.distancia_m ? 
+        `<div class="popup-row">
+          <span class="popup-label">Distancia:</span>
+          <span class="popup-value">${properties.distancia_m} m</span>
+        </div>` : '';
+      
+      return `
+        <h3>${properties.nombre}</h3>
+        <div class="popup-info">
+          ${properties.categoria ? `
+            <div class="popup-row">
+              <span class="popup-label">Categoría:</span>
+              <span class="popup-value">${properties.categoria}</span>
+            </div>
+          ` : ''}
+          ${properties.direccion ? `
+            <div class="popup-row">
+              <span class="popup-label">Dirección:</span>
+              <span class="popup-value">${properties.direccion}</span>
+            </div>
+          ` : ''}
+          ${distancia}
+          <div class="popup-row">
+            <span class="popup-label">Rating:</span>
+            <span class="popup-value rating">${rating}</span>
+          </div>
+          ${properties.telefono ? `
+            <div class="popup-row">
+              <span class="popup-label">Teléfono:</span>
+              <span class="popup-value">${properties.telefono}</span>
+            </div>
+          ` : ''}
+          ${properties.horario ? `
+            <div class="popup-row">
+              <span class="popup-label">Horario:</span>
+              <span class="popup-value">${properties.horario}</span>
+            </div>
+          ` : ''}
+          ${properties.descripcion ? `
+            <div class="popup-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+              <span class="popup-value">${properties.descripcion}</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // Cargar todos los lugares
+    async function cargarTodosLugares() {
+      try {
+        showLoading(true);
+        const response = await fetch(`${API_URL}/lugares`);
+        const geojson = await response.json();
+        
+        limpiarMarcadores();
+        
+        if (geojson.features && geojson.features.length > 0) {
+          geojson.features.forEach(feature => {
+            const marker = L.circleMarker(
+              [feature.geometry.coordinates[1], feature.geometry.coordinates[0]],
+              {
+                radius: 8,
+                fillColor: getColorPorCategoria(feature.properties.categoria_color),
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+              }
+            );
+
+            marker.bindPopup(createPopupContent(feature.properties));
+            marker.addTo(map);
+            markers.push(marker);
+          });
+
+          document.getElementById('totalLugares').textContent = geojson.features.length;
+          showToast(`${geojson.features.length} lugares cargados`, 'success');
+        } else {
+          showToast('No hay lugares para mostrar', 'info');
+        }
+      } catch (error) {
+        console.error('Error al cargar lugares:', error);
+        showToast('Error al cargar lugares', 'error');
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    // Buscar lugares cercanos
+    async function buscarCercanos() {
+      const lat = document.getElementById('searchLat').value;
+      const lng = document.getElementById('searchLng').value;
+      const radius = document.getElementById('searchRadius').value;
+      const categoria = document.getElementById('searchCategoria').value;
+
+      if (!lat || !lng) {
+        showToast('Por favor ingresa latitud y longitud', 'error');
+        return;
+      }
+
+      try {
+        showLoading(true);
+        let url = `${API_URL}/lugares/cercanos?lat=${lat}&lng=${lng}&radius=${radius}`;
+        if (categoria) url += `&categoria=${categoria}`;
+
+        const response = await fetch(url);
+        const geojson = await response.json();
+
+        limpiarMarcadores();
+        if (searchMarker) map.removeLayer(searchMarker);
+        if (searchCircle) map.removeLayer(searchCircle);
+
+        // Marcar punto de búsqueda
+        searchMarker = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: 'search-marker',
+            html: '<div style="background: #ef4444; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          })
+        }).addTo(map);
+
+        // Dibujar círculo de búsqueda
+        searchCircle = L.circle([lat, lng], {
+          radius: parseInt(radius),
+          color: '#ef4444',
+          fillColor: '#ef4444',
+          fillOpacity: 0.1,
+          weight: 2,
+          dashArray: '5, 5'
+        }).addTo(map);
+
+        if (geojson.features && geojson.features.length > 0) {
+          geojson.features.forEach(feature => {
+            const marker = L.circleMarker(
+              [feature.geometry.coordinates[1], feature.geometry.coordinates[0]],
+              {
+                radius: 10,
+                fillColor: getColorPorCategoria(feature.properties.categoria_color),
+                color: '#fff',
+                weight: 3,
+                opacity: 1,
+                fillOpacity: 0.9
+              }
+            );
+
+            marker.bindPopup(createPopupContent(feature.properties));
+            marker.addTo(map);
+            markers.push(marker);
+          });
+
+          document.getElementById('lugaresEncontrados').textContent = geojson.features.length;
+
+          // Ajustar vista del mapa
+          const bounds = L.latLngBounds([lat, lng]);
+          geojson.features.forEach(f => {
+            bounds.extend([f.geometry.coordinates[1], f.geometry.coordinates[0]]);
+          });
+          map.fitBounds(bounds, { padding: [50, 50] });
+
+          showToast(`Se encontraron ${geojson.features.length} lugares`, 'success');
+        } else {
+          document.getElementById('lugaresEncontrados').textContent = '0';
+          map.setView([lat, lng], 14);
+          showToast('No se encontraron lugares en el radio especificado', 'info');
+        }
+      } catch (error) {
+        console.error('Error en búsqueda:', error);
+        showToast('Error al buscar lugares cercanos', 'error');
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    // Buscar en mi ubicación
+    function buscarEnMiUbicacion() {
+      if (navigator.geolocation) {
+        showLoading(true);
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            document.getElementById('searchLat').value = position.coords.latitude.toFixed(6);
+            document.getElementById('searchLng').value = position.coords.longitude.toFixed(6);
+            showLoading(false);
+            buscarCercanos();
+          },
+          (error) => {
+            showLoading(false);
+            showToast('No se pudo obtener tu ubicación', 'error');
+          }
+        );
+      } else {
+        showToast('Geolocalización no soportada por tu navegador', 'error');
+      }
+    }
+
+    // Agregar nuevo lugar
+    async function agregarLugar() {
+      const nombre = document.getElementById('nuevoNombre').value.trim();
+      const categoria = document.getElementById('nuevoCategoria').value;
+      const descripcion = document.getElementById('nuevoDescripcion').value.trim();
+      const direccion = document.getElementById('nuevoDireccion').value.trim();
+      const lat = document.getElementById('nuevoLat').value;
+      const lng = document.getElementById('nuevoLng').value;
+      const rating = document.getElementById('nuevoRating').value;
+      const telefono = document.getElementById('nuevoTelefono').value.trim();
+      const horario = document.getElementById('nuevoHorario').value.trim();
+
+      if (!nombre || !categoria || !lat || !lng) {
+        showToast('Por favor completa los campos obligatorios (*)','error');
+        return;
+      }
+
+      try {
+        showLoading(true);
+        const response = await fetch(`${API_URL}/lugares`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            nombre,
+            categoria,
+            descripcion: descripcion || null,
+            direccion: direccion || null,
+            lat: parseFloat(lat),
+            lng: parseFloat(lng),
+            rating: rating ? parseFloat(rating) : null,
+            telefono: telefono || null,
+            horario: horario || null
+          })
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+          showToast('¡Lugar creado exitosamente!', 'success');
+          
+          // Limpiar formulario
+          document.getElementById('nuevoNombre').value = '';
+          document.getElementById('nuevoCategoria').value = '';
+          document.getElementById('nuevoDescripcion').value = '';
+          document.getElementById('nuevoDireccion').value = '';
+          document.getElementById('nuevoLat').value = '';
+          document.getElementById('nuevoLng').value = '';
+          document.getElementById('nuevoRating').value = '';
+          document.getElementById('nuevoTelefono').value = '';
+          document.getElementById('nuevoHorario').value = '';
+          
+          // Recargar datos
+          cargarTodosLugares();
+          cargarEstadisticas();
+          cargarCategorias();
+          
+          // Cambiar a tab de búsqueda
+          switchTab('buscar');
+        } else {
+          showToast(result.error || 'Error al crear lugar', 'error');
+        }
+      } catch (error) {
+        console.error('Error al agregar lugar:', error);
+        showToast('Error al agregar lugar', 'error');
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    // Cargar zonas
+    async function cargarZonas() {
+      try {
+        showLoading(true);
+        const response = await fetch(`${API_URL}/zonas`);
+        const geojson = await response.json();
+
+        limpiarZonas();
+
+        if (geojson.features && geojson.features.length > 0) {
+          geojson.features.forEach(feature => {
+            const zona = L.geoJSON(feature, {
+              style: {
+                color: feature.properties.color || '#3388ff',
+                weight: 2,
+                fillOpacity: 0.2
+              }
+            }).bindPopup(`
+              <h3>${feature.properties.nombre}</h3>
+              <div class="popup-info">
+                <div class="popup-row">
+                  <span class="popup-label">Tipo:</span>
+                  <span class="popup-value">${feature.properties.tipo || 'N/A'}</span>
+                </div>
+                <div class="popup-row">
+                  <span class="popup-label">Área:</span>
+                  <span class="popup-value">${feature.properties.area_km2} km²</span>
+                </div>
+                ${feature.properties.descripcion ? `
+                  <div class="popup-row">
+                    <span class="popup-value">${feature.properties.descripcion}</span>
+                  </div>
+                ` : ''}
+              </div>
+            `).addTo(map);
+
+            zonas.push(zona);
+          });
+
+          showToast(`${geojson.features.length} zonas cargadas`, 'success');
+        } else {
+          showToast('No hay zonas para mostrar', 'info');
+        }
+      } catch (error) {
+        console.error('Error al cargar zonas:', error);
+        showToast('Error al cargar zonas', 'error');
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    // Buscar lugares en zona (ejemplo con primera zona)
+    async function buscarLugaresEnZona() {
+      try {
+        showLoading(true);
+        const zonaId = 1; // Primera zona como ejemplo
+        const response = await fetch(`${API_URL}/lugares/en-zona/${zonaId}`);
+        const geojson = await response.json();
+
+        limpiarMarcadores();
+
+        if (geojson.features && geojson.features.length > 0) {
+          geojson.features.forEach(feature => {
+            const marker = L.circleMarker(
+              [feature.geometry.coordinates[1], feature.geometry.coordinates[0]],
+              {
+                radius: 8,
+                fillColor: getColorPorCategoria(feature.properties.categoria_color),
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+              }
+            );
+
+            marker.bindPopup(createPopupContent(feature.properties));
+            marker.addTo(map);
+            markers.push(marker);
+          });
+
+          showToast(`${geojson.features.length} lugares en la zona`, 'success');
+        } else {
+          showToast('No hay lugares en esta zona', 'info');
+        }
+      } catch (error) {
+        console.error('Error al buscar lugares en zona:', error);
+        showToast('Error al buscar lugares en zona', 'error');
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    // Inicializar al cargar la página
+    window.onload = initMap;
+  </script>
+</body>
+</html>
